@@ -95,7 +95,14 @@
     for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
     return c;
   }
-  function guitarChain(g, amp, out) {
+  function guitarChain(g, amp, out, fx, beat) {
+    if (fx && fx.length) {
+      const g2 = g.electric && fx.includes('drive') ? Object.assign({}, g, { drive: (g.drive || 0.3) + 0.7 }) : g;
+      return guitarChainBase(g2, amp, fxChain(fx, out, beat, g.electric));
+    }
+    return guitarChainBase(g, amp, out);
+  }
+  function guitarChainBase(g, amp, out) {
     const input = ctx.createGain();
     if (g.electric) {
       if (!amp || amp.vol === 0) { // アンプなしのエレキ：シャカシャカ鳴るだけ
@@ -121,6 +128,37 @@
         gg.connect(pk); pk.connect(out);
       } else gg.connect(out);
     }
+    return input;
+  }
+
+  // エフェクター：mid → [歪み][ワウ][コーラス][ディレイ] → out、リバーブは響きへの送りを足す
+  function fxChain(fx, out, beat, electric) {
+    const input = ctx.createGain();
+    let node = input;
+    const link = n => { node.connect(n); node = n; };
+    if (fx.includes('drive') && !electric) {
+      const ws = ctx.createWaveShaper(); ws.curve = makeCurve(8); const pre = ctx.createGain(); pre.gain.value = 2.5; const post = ctx.createGain(); post.gain.value = 0.45;
+      link(pre); link(ws); link(post);
+    }
+    if (fx.includes('wah')) {
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 5; bp.frequency.value = 900;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 1 / (beat || 0.5); const lg = ctx.createGain(); lg.gain.value = 700;
+      lfo.connect(lg); lg.connect(bp.frequency); lfo.start(); lfo.stop(ctx.currentTime + 90);
+      const mk = ctx.createGain(); mk.gain.value = 2.2; link(bp); link(mk);
+    }
+    if (fx.includes('chorus')) {
+      const sum = ctx.createGain(), d = ctx.createDelay(0.1), wet = ctx.createGain(); wet.gain.value = 0.6; d.delayTime.value = 0.02;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.9; const lg = ctx.createGain(); lg.gain.value = 0.004;
+      lfo.connect(lg); lg.connect(d.delayTime); lfo.start(); lfo.stop(ctx.currentTime + 90);
+      node.connect(sum); node.connect(d); d.connect(wet); wet.connect(sum); node = sum;
+    }
+    if (fx.includes('delay')) {
+      const sum = ctx.createGain(), d = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
+      d.delayTime.value = Math.min(1.5, (beat || 0.5) * 0.75); fb.gain.value = 0.38; lp.type = 'lowpass'; lp.frequency.value = 2800; wet.gain.value = 0.42;
+      node.connect(sum); node.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(sum); node = sum;
+    }
+    node.connect(out);
+    if (fx.includes('reverb')) { const sg = ctx.createGain(); sg.gain.value = 1.2; node.connect(sg); sg.connect(reverb); }
     return input;
   }
 
@@ -150,6 +188,24 @@
     f.type = 'highpass'; f.frequency.value = 7000;
     e.gain.setValueAtTime(0.16 * v, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     n.connect(f); f.connect(e); e.connect(out);
+  }
+  function cajonLow(t, out, v) {
+    const o = ctx.createOscillator(), e = ctx.createGain();
+    o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.1);
+    e.gain.setValueAtTime(0.8 * v, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    o.connect(e); e.connect(out); o.start(t); o.stop(t + 0.25);
+    const n = noiseSrc(t, 0.05), f = ctx.createBiquadFilter(), ne = ctx.createGain();
+    f.type = 'lowpass'; f.frequency.value = 400; ne.gain.setValueAtTime(0.3 * v, t); ne.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    n.connect(f); f.connect(ne); ne.connect(out);
+  }
+  function cajonSlap(t, out, v) {
+    const n = noiseSrc(t, 0.12), f = ctx.createBiquadFilter(), e = ctx.createGain();
+    f.type = 'bandpass'; f.frequency.value = 2300; f.Q.value = 0.9;
+    e.gain.setValueAtTime(0.55 * v, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    n.connect(f); f.connect(e); e.connect(out);
+    const o = ctx.createOscillator(), oe = ctx.createGain(); o.frequency.value = 330;
+    oe.gain.setValueAtTime(0.18 * v, t); oe.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o.connect(oe); oe.connect(out); o.start(t); o.stop(t + 0.06);
   }
   function bassNote(m, t, dur, out) {
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), e = ctx.createGain();
@@ -308,10 +364,10 @@
   };
 
   // ---- 試し弾き（楽器店） ----
-  AE.strumTest = function (g, amp) {
+  AE.strumTest = function (g, amp, fx) {
     if (!AE.init()) return;
     const t = ctx.currentTime + 0.05, out = bus(0.9, 0.3);
-    const inp = guitarChain(g, amp, out);
+    const inp = guitarChain(g, amp, out, fx, 0.55);
     const song = { key: 7, minor: false };
     const ch = [0, 4, 5, 3];
     ch.forEach((deg, i) => {
@@ -331,7 +387,8 @@
     const songGain = ctx.createGain(); songGain.gain.value = 1; songGain.connect(master);
     const send = ctx.createGain(); send.gain.value = 1; songGain.connect(send); send.connect(reverb);
     const gOut = ctx.createGain(); gOut.gain.value = AE._mute_guitar ? 0 : (g.electric ? (amp && amp.vol ? 0.5 : 0.8) : 1.3); gOut.connect(songGain);
-    const gIn = guitarChain(g, amp, gOut);
+    const fxOn = (opts.fx || []).length && ((amp && amp.vol > 0) || (opts.venue && opts.venue !== 'street'));
+    const gIn = guitarChain(g, amp, gOut, fxOn ? opts.fx : null, 60 / song.bpm);
     const vOut = ctx.createGain(); vOut.gain.value = AE._mute_voice ? 0 : 0.42; vOut.connect(songGain);
     const bandOut = ctx.createGain(); bandOut.gain.value = 0.55; bandOut.connect(songGain);
     const crowdOut = ctx.createGain(); crowdOut.gain.value = 0.8; crowdOut.connect(songGain);
@@ -367,27 +424,45 @@
         });
       }
     }
-    // バンド（会場）
-    if (opts.band) {
+    // バンド：会場はサポートの人も入って全員、路上は連れてきた仲間だけ
+    const mem = opts.members || [];
+    const perc = opts.band ? 'kit' : mem.includes('kit') ? 'kit' : mem.includes('cajon') ? 'cajon' : null;
+    const bassOn = opts.band || mem.includes('bass');
+    if (perc || bassOn) {
       for (let b = Math.max(fromBar, 2); b < Math.min(toBar, 15); b++) {
         const root = G.chordMidis(song, chordAt(b))[0] - 12;
         const chorus = b >= 6;
         for (let i = 0; i < 8; i++) {
           const t = barT(b) + i * e8;
-          if (song.genre === 'ballad') {
-            if (i === 0) kick(t, bandOut);
-            if (i === 4 && chorus) snare(t, bandOut, 0.6);
-            if (i % 2 === 0) hat(t, bandOut, 0.5);
-            if (i === 0 || i === 4) bassNote(root, t, beat * 2, bandOut);
-          } else {
-            if (i === 0 || i === 4 || (song.genre === 'rock' && i === 3) || (chorus && i === 5)) kick(t, bandOut);
-            if (i === 2 || i === 6) snare(t, bandOut, 1);
-            hat(t, bandOut, i % 2 ? 0.6 : 1);
-            bassNote(root + (song.genre === 'pop' && i === 6 ? 7 : 0), t, e8, bandOut);
+          if (perc === 'cajon') {
+            if (song.genre === 'ballad') { if (i === 0) cajonLow(t, bandOut, 0.9); if (i === 4) cajonSlap(t, bandOut, 0.5); }
+            else {
+              if (i === 0 || i === 3 || (chorus && i === 5)) cajonLow(t, bandOut, 1);
+              if (i === 2 || i === 6) cajonSlap(t, bandOut, 1);
+              if (i === 7 || i === 5) cajonSlap(t, bandOut, 0.25);
+            }
+          } else if (perc === 'kit') {
+            if (song.genre === 'ballad') {
+              if (i === 0) kick(t, bandOut);
+              if (i === 4 && chorus) snare(t, bandOut, 0.6);
+              if (i % 2 === 0) hat(t, bandOut, 0.5);
+            } else {
+              if (i === 0 || i === 4 || (song.genre === 'rock' && i === 3) || (chorus && i === 5)) kick(t, bandOut);
+              if (i === 2 || i === 6) snare(t, bandOut, 1);
+              hat(t, bandOut, i % 2 ? 0.6 : 1);
+            }
+          }
+          if (bassOn) {
+            if (song.genre === 'ballad') { if (i === 0 || i === 4) bassNote(root, t, beat * 2, bandOut); }
+            else bassNote(root + (song.genre === 'pop' && i === 6 ? 7 : 0), t, e8, bandOut);
           }
         }
       }
-      if (!opts.chorusOnly) { kick(barT(15), bandOut); snare(barT(15), bandOut, 1.2); bassNote(G.chordMidis(song, 0)[0] - 12, barT(15), barLen, bandOut); }
+      if (!opts.chorusOnly) {
+        if (perc === 'kit') { kick(barT(15), bandOut); snare(barT(15), bandOut, 1.2); }
+        if (perc === 'cajon') { cajonLow(barT(15), bandOut, 1); cajonSlap(barT(15), bandOut, 1); }
+        if (bassOn) bassNote(G.chordMidis(song, 0)[0] - 12, barT(15), barLen, bandOut);
+      }
     }
     // 歌
     const lineBars = [2, 4, 6, 8, 10, 12];

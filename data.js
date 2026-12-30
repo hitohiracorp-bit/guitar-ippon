@@ -170,6 +170,37 @@
       'おじさん「昔の流行りの歌やって」→「すみません、自作だけなんです」→「じゃあそれでいいや」']
   };
 
+  // ---- テンポ ----
+  // 場所ごとに合うテンポがある（人の歩く速さ）。速いとキャッチー、遅いとしみる。
+  G.TEMPOS = {
+    slow: { name: 'ゆっくり', mul: 0.86, catchy: -0.2, emo: 0.5 },
+    mid: { name: 'ふつう', mul: 1, catchy: 0, emo: 0 },
+    fast: { name: 'はやい', mul: 1.14, catchy: 0.4, emo: -0.3 }
+  };
+  G.PLACE_TEMPO = { river: 'slow', shotengai: 'mid', station: 'fast', bridge: 'slow', plaza: 'fast', park: 'mid', house: 'fast', hall: 'mid', final: 'mid' };
+
+  // ---- エフェクター（足もとにつなぐ箱。アンプがないと効かない） ----
+  // bonus: 曲調ごとの上乗せ / 同時に2つまで
+  G.EFFECTS = [
+    { id: 'drive', name: '歪み（オーバードライブ）', price: 12000, bonus: { rock: 0.15, pop: 0.03, folk: -0.08, ballad: -0.1 }, desc: 'ジャリッと太くなる。ロックの相棒。' },
+    { id: 'chorus', name: 'コーラス', price: 15000, bonus: { pop: 0.1, ballad: 0.08, folk: 0.03, rock: 0 }, desc: '音がゆらいで広がる。キラキラ系。' },
+    { id: 'delay', name: 'ディレイ', price: 18000, bonus: { ballad: 0.12, pop: 0.05, rock: 0.05, folk: 0.03 }, desc: '音がやまびこのように返ってくる。' },
+    { id: 'reverb', name: 'リバーブ', price: 10000, bonus: { ballad: 0.08, folk: 0.04, pop: 0.04, rock: 0.02 }, desc: 'お風呂場みたいに響く。どの曲にも合う。' },
+    { id: 'wah', name: 'ワウ', price: 20000, bonus: { pop: 0.12, rock: 0.06, folk: -0.05, ballad: -0.08 }, desc: '「ワウワウ」しゃべるような音。目立つ。' }
+  ];
+  G.FX_MAX = 2;
+
+  // ---- 路上の仲間（ファンが増えると声をかけてくる。投げ銭を分ける） ----
+  // part: perc（打楽器は1人まで）/ bass / share: 取り分 / vol: 足される音量 / groove: 曲調ごとの上乗せ
+  G.MEMBERS = [
+    { id: 'cajon', name: 'カホンのケンタ', part: 'perc', unlock: 20, share: 0.2, vol: 0.5,
+      groove: { folk: 1.14, pop: 1.1, ballad: 1.06, rock: 1.0 }, desc: '木の箱に座ってたたく大学生。どこでも呼べば来る。' },
+    { id: 'kit', name: 'ドラムのミオ', part: 'perc', unlock: 150, share: 0.25, vol: 1.6,
+      groove: { rock: 1.22, pop: 1.14, folk: 0.95, ballad: 0.92 }, desc: '小さなドラムセットを台車で運んでくる。音が大きい。' },
+    { id: 'bass', name: 'ベースのゴウ', part: 'bass', unlock: 60, share: 0.2, vol: 0.8,
+      groove: { folk: 1.06, pop: 1.1, ballad: 1.08, rock: 1.14 }, desc: '無口。電池式のアンプを背負っている。' }
+  ];
+
   G.MAX_WEEK = 52;
   G.RENT = 7000;
   G.WAGE = 20000;

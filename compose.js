@@ -193,18 +193,19 @@
   }
 
   // ---- 1曲つくる ----
-  function composeOnce(seed, genre, theme, skill) {
+  function composeOnce(seed, genre, theme, skill, tempo) {
+    const T = G.TEMPOS[tempo] || G.TEMPOS.mid;
     const r = rng(seed);
     const minor = genre === 'ballad' ? r() < 0.45 : (genre === 'rock' ? r() < 0.35 : r() < 0.12);
     const key = Math.floor(r() * 12);
     const bpmRange = { folk: [92, 116], ballad: [68, 84], pop: [112, 132], rock: [132, 156] }[genre];
-    const bpm = Math.round(bpmRange[0] + r() * (bpmRange[1] - bpmRange[0]));
+    const bpm = Math.round((bpmRange[0] + r() * (bpmRange[1] - bpmRange[0])) * T.mul);
     const progs = minor ? PROG_MIN : PROG_MAJ;
     const pv = pick(r, progs);
     let pc = pick(r, progs); if (pc === pv) pc = progs[(progs.indexOf(pv) + 1) % progs.length];
     const ly = makeLyrics(r, theme, genre);
     const scale = minor ? MINOR : MAJOR;
-    const song = { seed, genre, theme, minor, key, bpm, prog: { A: pv, S: pc }, title: ly.title, lines: [] };
+    const song = { seed, genre, theme, tempo: tempo || 'mid', minor, key, bpm, prog: { A: pv, S: pc }, title: ly.title, lines: [] };
 
     let chorusMel = null;
     ly.lines.forEach((ln, li) => {
@@ -250,6 +251,7 @@
     const talent = 0.6 + (skill / 100) * 2.6;
     let catchy = 0.55 + talent * 0.55 + Math.min(1.2, Math.max(0, lift) * 0.3) + Math.min(0.8, longHook * 0.25) - Math.abs(leaps - 0.15) * 3 + (r() - 0.5) * 1.6;
     let emo = 1.5 + talent * 0.65 + (genre === 'ballad' ? 0.5 : genre === 'folk' ? 0.3 : 0) + (song.minor ? 0.3 : 0) + (r() - 0.5) * 1.8;
+    catchy += T.catchy; emo += T.emo;
     song.catchy = Math.max(1, Math.min(5, Math.round(catchy * 2) / 2));
     song.emo = Math.max(1, Math.min(5, Math.round(emo * 2) / 2));
     song.bars = 16; // 前奏2 + Aメロ4 + サビ4 + サビ4 + 後奏2
@@ -257,10 +259,10 @@
   }
 
   // 似ていたら曲番号を変えて作り直す
-  G.composeSong = function (seed, genre, theme, skill, others) {
+  G.composeSong = function (seed, genre, theme, skill, others, tempo) {
     let tries = 0, song;
     while (true) {
-      song = composeOnce(seed + tries * 7919, genre, theme, skill);
+      song = composeOnce(seed + tries * 7919, genre, theme, skill, tempo);
       song.check = G.checkOriginality(song, others);
       if (song.check.ok || tries >= 40) break;
       tries++;
