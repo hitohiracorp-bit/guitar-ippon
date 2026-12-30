@@ -258,7 +258,7 @@
   // 音符の列を歌う。notes: [{t, d, m, mora:{c,v}}]
   function sing(notes, kind, out, level) {
     if (!notes.length) return;
-    const t0 = notes[0].t - 0.1, t1 = notes[notes.length - 1].t + notes[notes.length - 1].d + 0.3;
+    const t0 = Math.max(ctx.currentTime, notes[0].t - 0.1), t1 = notes[notes.length - 1].t + notes[notes.length - 1].d + 0.3;
     const V = voiceChain(out, kind, t0, t1);
     const shift = kind === 'high' ? 12 : 0;
     notes.forEach((n, i) => {
@@ -328,7 +328,7 @@
   };
   AE.shout = function (kind) { // プレイヤーの「イェー！」
     if (!ctx) return;
-    const t = ctx.currentTime, out = bus(0.8, 0.5);
+    const t = ctx.currentTime + 0.1, out = bus(0.8, 0.5);
     const base = kind === 'high' ? 76 : 64;
     sing([{ t, d: 0.12, m: base, mora: { v: 'i', c: '' } }, { t: t + 0.12, d: 0.45, m: base + 3, mora: { v: 'e', c: 'r' } }], kind, out, 0.9);
   };
